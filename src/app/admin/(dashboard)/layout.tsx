@@ -35,6 +35,30 @@ export default async function AdminDashboardLayout({
             Add product
           </Link>
           <Link
+            href="/admin/orders"
+            className="whitespace-nowrap text-sm font-medium text-cloud/80 hover:text-cloud"
+          >
+            Orders
+          </Link>
+          <Link
+            href="/admin/customers"
+            className="whitespace-nowrap text-sm font-medium text-cloud/80 hover:text-cloud"
+          >
+            Customers
+          </Link>
+          <Link
+            href="/admin/promotions"
+            className="whitespace-nowrap text-sm font-medium text-cloud/80 hover:text-cloud"
+          >
+            Promotions
+          </Link>
+          <Link
+            href="/admin/activity"
+            className="whitespace-nowrap text-sm font-medium text-cloud/80 hover:text-cloud"
+          >
+            Activity
+          </Link>
+          <Link
             href="/admin/messages"
             className="whitespace-nowrap text-sm font-medium text-cloud/80 hover:text-cloud"
           >

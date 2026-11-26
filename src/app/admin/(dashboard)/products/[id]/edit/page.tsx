@@ -14,7 +14,7 @@ export default async function EditProductPage({
   const { id } = await params;
 
   const product = await queryOne<ProductRow>(
-    `SELECT id, slug, name, category, price, currency, sizes, description, images, image_alt, material, video_url, status, featured, sort_order, created_at, updated_at
+    `SELECT id, slug, name, category, price, currency, sizes, inventory, low_stock_threshold, description, images, image_alt, material, video_url, status, featured, sort_order, created_at, updated_at
      FROM products
      WHERE id = $1`,
     [id]

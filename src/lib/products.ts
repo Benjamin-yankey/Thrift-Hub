@@ -8,7 +8,7 @@ export interface ProductRow {
   name: string;
   category: string;
   price: number;
-  sale_price: number | string | null;
+  sale_price?: number | string | null;
   currency: string;
   sizes: string[];
   inventory: Record<string, number>;
@@ -53,7 +53,7 @@ function rotationFor(id: string): number {
 
 function toProduct(row: ProductRow): Product {
   const regularPrice = Number(row.price);
-  const salePrice = row.sale_price === null ? null : Number(row.sale_price);
+  const salePrice = row.sale_price == null ? null : Number(row.sale_price);
   const inventory = row.inventory ?? {};
   const stockBySize = (row.sizes ?? []).map((size) =>
     Math.max(0, Number(inventory[size] ?? 0))

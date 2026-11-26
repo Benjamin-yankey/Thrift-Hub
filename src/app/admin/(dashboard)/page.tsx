@@ -16,9 +16,23 @@ import FormSubmitButton from "@/components/admin/FormSubmitButton";
 
 export const dynamic = "force-dynamic";
 
+type SalesSummary = {
+  order_count: string;
+  pending_count: string;
+  paid_order_count: string;
+  lifetime_revenue: string;
+  recent_revenue: string;
+};
+
+type BestSeller = {
+  product_name: string;
+  units_sold: string;
+  revenue: string;
+};
+
 async function getAllProducts(): Promise<ProductRow[]> {
   const data = await query<ProductRow>(
-    `SELECT id, slug, name, category, price, currency, sizes, description, images, image_alt, material, video_url, status, featured, sort_order, created_at, updated_at
+    `SELECT id, slug, name, category, price, currency, sizes, inventory, low_stock_threshold, description, images, image_alt, material, video_url, status, featured, sort_order, created_at, updated_at
      FROM products
      ORDER BY sort_order ASC`
   );
@@ -34,7 +48,56 @@ const STATUS_BADGE: Record<ProductStatus, string> = {
 };
 
 export default async function AdminProductsPage() {
-  const products = await getAllProducts();
+  const [products, summary, bestSellers, customerCount] = await Promise.all([
+    getAllProducts(),
+    query<SalesSummary>(
+      `SELECT
+         COUNT(*) FILTER (WHERE status <> 'cancelled') AS order_count,
+         COUNT(*) FILTER (WHERE status = 'pending') AS pending_count,
+         COUNT(*) FILTER (WHERE status IN ('paid','ready','completed')) AS paid_order_count,
+         COALESCE(SUM(total_amount) FILTER (
+           WHERE status IN ('paid','ready','completed')
+         ), 0) AS lifetime_revenue,
+         COALESCE(SUM(total_amount) FILTER (
+           WHERE status IN ('paid','ready','completed')
+             AND created_at >= now() - interval '30 days'
+         ), 0) AS recent_revenue
+       FROM orders`
+    ).then((rows) => rows[0]),
+    query<BestSeller>(
+      `SELECT product_name,
+              SUM(quantity) FILTER (WHERE status IN ('paid','ready','completed')) AS units_sold,
+              SUM(total_amount) FILTER (WHERE status IN ('paid','ready','completed')) AS revenue
+       FROM orders
+       GROUP BY product_name
+       HAVING COALESCE(SUM(quantity) FILTER (
+         WHERE status IN ('paid','ready','completed')
+       ), 0) > 0
+       ORDER BY units_sold DESC
+       LIMIT 5`
+    ),
+    query<{ count: string }>("SELECT COUNT(*) AS count FROM customers").then(
+      (rows) => Number(rows[0]?.count ?? 0)
+    ),
+  ]);
+  const sales = summary ?? {
+    order_count: "0",
+    pending_count: "0",
+    paid_order_count: "0",
+    lifetime_revenue: "0",
+    recent_revenue: "0",
+  };
+  const stockAlerts = products.flatMap((product) => {
+    const threshold = Number(product.low_stock_threshold ?? 1);
+    return Object.entries(product.inventory ?? {})
+      .filter(([, quantity]) => Number(quantity) <= threshold)
+      .map(([size, quantity]) => ({
+        id: `${product.id}-${size}`,
+        product: product.name,
+        size,
+        quantity: Number(quantity),
+      }));
+  });
 
   return (
     <div>
@@ -47,6 +110,64 @@ export default async function AdminProductsPage() {
           + Add product
         </Link>
       </div>
+
+      <section className="mt-6">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            { label: "Paid revenue · 30 days", value: `GHS ${Number(sales.recent_revenue).toFixed(2)}` },
+            { label: "Paid revenue · all time", value: `GHS ${Number(sales.lifetime_revenue).toFixed(2)}` },
+            { label: "Orders · pending", value: `${Number(sales.order_count)} · ${Number(sales.pending_count)} pending` },
+            { label: "Customers", value: String(customerCount) },
+          ].map((metric) => (
+            <div key={metric.label} className="rounded-lg border border-paper-line bg-white p-4">
+              <p className="text-xs font-medium uppercase tracking-wide text-ink/45">{metric.label}</p>
+              <p className="mt-2 font-tag text-lg font-bold text-ink">{metric.value}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <div className="rounded-lg border border-paper-line bg-white p-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-display text-xl text-ink">Stock alerts</h2>
+              <Link href="/admin/products/new" className="text-xs text-orange-deep hover:underline">Manage stock</Link>
+            </div>
+            {stockAlerts.length ? (
+              <ul className="mt-3 flex flex-col divide-y divide-paper-line">
+                {stockAlerts.slice(0, 8).map((alert) => (
+                  <li key={alert.id} className="flex justify-between gap-3 py-2 text-sm">
+                    <span className="text-ink/75">{alert.product} · {alert.size}</span>
+                    <span className={`font-medium ${alert.quantity === 0 ? "text-red-700" : "text-orange-deep"}`}>
+                      {alert.quantity === 0 ? "Out of stock" : `${alert.quantity} left`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 text-sm text-ink/50">No low stock alerts.</p>
+            )}
+          </div>
+
+          <div className="rounded-lg border border-paper-line bg-white p-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-display text-xl text-ink">Top sellers</h2>
+              <Link href="/admin/orders" className="text-xs text-orange-deep hover:underline">View orders</Link>
+            </div>
+            {bestSellers.length ? (
+              <ol className="mt-3 flex flex-col divide-y divide-paper-line">
+                {bestSellers.map((seller, index) => (
+                  <li key={seller.product_name} className="flex justify-between gap-3 py-2 text-sm">
+                    <span className="text-ink/75">{index + 1}. {seller.product_name} · {Number(seller.units_sold)} sold</span>
+                    <span className="font-tag text-ink/60">GHS {Number(seller.revenue).toFixed(2)}</span>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="mt-3 text-sm text-ink/50">Paid orders will appear here.</p>
+            )}
+          </div>
+        </div>
+      </section>
 
       {products.length === 0 ? (
         <p className="mt-8 text-sm text-ink/60">

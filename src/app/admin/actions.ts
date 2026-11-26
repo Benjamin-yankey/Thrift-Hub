@@ -206,7 +206,7 @@ export async function updateProduct(
   _prevState: ProductFormState,
   formData: FormData
 ): Promise<ProductFormState> {
-  await requireAdmin();
+  const admin = await requireAdmin();
 
   let data;
   try {
@@ -233,56 +233,34 @@ export async function updateProduct(
   await deleteStorageObjects([...removedImages, ...removedVideo]);
 
   try {
-    if (data.sortOrder !== null) {
-      await query(
-        `UPDATE products SET
-           slug = $1, name = $2, category = $3, price = $4, currency = $5,
-           sizes = $6, description = $7, material = $8, images = $9, image_alt = $10,
-           video_url = $11, status = $12, featured = $13, sort_order = $14
-         WHERE id = $15`,
-        [
-          data.slug,
-          data.name,
-          data.category,
-          data.price,
-          data.currency,
-          data.sizes,
-          data.description,
-          data.material,
-          data.images,
-          data.imageAlt,
-          data.videoUrl,
-          data.status,
-          data.featured,
-          data.sortOrder,
-          id,
-        ]
-      );
-    } else {
-      await query(
-        `UPDATE products SET
-           slug = $1, name = $2, category = $3, price = $4, currency = $5,
-           sizes = $6, description = $7, material = $8, images = $9, image_alt = $10,
-           video_url = $11, status = $12, featured = $13
-         WHERE id = $14`,
-        [
-          data.slug,
-          data.name,
-          data.category,
-          data.price,
-          data.currency,
-          data.sizes,
-          data.description,
-          data.material,
-          data.images,
-          data.imageAlt,
-          data.videoUrl,
-          data.status,
-          data.featured,
-          id,
-        ]
-      );
-    }
+    await query(
+      `UPDATE products SET
+         slug = $1, name = $2, category = $3, price = $4, currency = $5,
+         sizes = $6, description = $7, material = $8, images = $9, image_alt = $10,
+         video_url = $11, status = $12, featured = $13,
+         sort_order = COALESCE($14, sort_order), inventory = $15::jsonb,
+         low_stock_threshold = $16
+       WHERE id = $17`,
+      [
+        data.slug,
+        data.name,
+        data.category,
+        data.price,
+        data.currency,
+        data.sizes,
+        data.description,
+        data.material,
+        data.images,
+        data.imageAlt,
+        data.videoUrl,
+        data.status,
+        data.featured,
+        data.sortOrder,
+        JSON.stringify(data.inventory),
+        data.lowStockThreshold,
+        id,
+      ]
+    );
   } catch (error: any) {
     return {
       status: "error",
@@ -292,6 +270,14 @@ export async function updateProduct(
           : error.message || "Failed to update product.",
     };
   }
+
+  await logAdminActivity({
+    actorEmail: admin.email,
+    action: "updated",
+    entityType: "product",
+    entityId: id,
+    summary: `Updated product “${data.name}”.`,
+  });
 
   revalidatePath("/admin");
   revalidatePath("/");
@@ -304,7 +290,7 @@ export async function updateProduct(
 }
 
 export async function deleteProduct(id: string) {
-  await requireAdmin();
+  const admin = await requireAdmin();
 
   try {
     const existing = await queryOne<{ slug: string; images: string[]; video_url: string }>(
@@ -321,6 +307,14 @@ export async function deleteProduct(id: string) {
 
     await query("DELETE FROM products WHERE id = $1", [id]);
 
+    await logAdminActivity({
+      actorEmail: admin.email,
+      action: "deleted",
+      entityType: "product",
+      entityId: id,
+      summary: `Deleted product “${existing?.slug ?? id}”.`,
+    });
+
     revalidatePath("/admin");
     revalidatePath("/");
     revalidatePath("/shop");
@@ -334,7 +328,7 @@ export async function deleteProduct(id: string) {
 }
 
 export async function moveProduct(id: string, direction: "up" | "down") {
-  await requireAdmin();
+  const admin = await requireAdmin();
 
   const rows = await query<{ id: string; sort_order: number }>(
     "SELECT id, sort_order FROM products ORDER BY sort_order ASC"
@@ -355,14 +349,28 @@ export async function moveProduct(id: string, direction: "up" | "down") {
   revalidatePath("/admin");
   revalidatePath("/");
   revalidatePath("/shop");
+  await logAdminActivity({
+    actorEmail: admin.email,
+    action: "reordered",
+    entityType: "product",
+    entityId: id,
+    summary: `Moved product ${direction}.`,
+  });
 }
 
 export async function setFeatured(id: string, featured: boolean) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   await query("UPDATE products SET featured = $1 WHERE id = $2", [featured, id]);
   revalidatePath("/admin");
   revalidatePath("/");
   revalidatePath("/shop");
+  await logAdminActivity({
+    actorEmail: admin.email,
+    action: featured ? "featured" : "unfeatured",
+    entityType: "product",
+    entityId: id,
+    summary: `${featured ? "Featured" : "Removed from featured products"} product ${id}.`,
+  });
 }
 
 export async function logout() {
