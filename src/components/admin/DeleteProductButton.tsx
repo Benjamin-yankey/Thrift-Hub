@@ -1,43 +1,53 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 export default function DeleteProductButton({
   id,
   name,
-  action,
 }: {
   id: string;
   name: string;
-  action: (id: string) => Promise<void>;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [pending, setPending] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape" && !pending) setOpen(false);
     }
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [open]);
+  }, [open, pending]);
 
-  function handleConfirm() {
+  async function handleConfirm() {
     setError(null);
-    startTransition(async () => {
-      try {
-        await action(id);
-        setOpen(false);
-        router.refresh();
-      } catch (err: any) {
-        console.error("Delete error:", err);
-        setError(err?.message || "Failed to delete product.");
+    setPending(true);
+    try {
+      const res = await fetch(`/api/admin/products/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      if (res.status === 401) {
+        router.push("/admin/login");
+        return;
       }
-    });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || "Failed to delete product.");
+        return;
+      }
+      setOpen(false);
+      router.refresh();
+    } catch (err: any) {
+      console.error("Delete error:", err);
+      setError(err?.message || "Network error while deleting product.");
+    } finally {
+      setPending(false);
+    }
   }
 
   return (

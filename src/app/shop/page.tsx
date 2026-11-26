@@ -7,6 +7,8 @@ import { WhatsAppIcon } from "@/components/icons";
 import { getAllProducts } from "@/lib/products";
 import { buildWhatsAppLink } from "@/lib/site";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Shop — Thrift Hub",
   description:

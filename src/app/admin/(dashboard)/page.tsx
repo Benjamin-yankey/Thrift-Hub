@@ -4,7 +4,6 @@ import { query } from "@/lib/db";
 import { STATUS_LABEL, type ProductStatus } from "@/lib/site";
 import type { ProductRow } from "@/lib/products";
 import {
-  deleteProduct,
   moveProduct,
   setFeatured,
 } from "@/app/admin/actions";
@@ -15,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 async function getAllProducts(): Promise<ProductRow[]> {
   const data = await query<ProductRow>(
-    `SELECT id, slug, name, category, price, currency, sizes, description, images, image_alt, material, status, featured, sort_order, created_at, updated_at
+    `SELECT id, slug, name, category, price, currency, sizes, description, images, image_alt, material, video_url, status, featured, sort_order, created_at, updated_at
      FROM products
      ORDER BY sort_order ASC`
   );
@@ -142,7 +141,6 @@ export default async function AdminProductsPage() {
                   <DeleteProductButton
                     id={product.id}
                     name={product.name}
-                    action={deleteProduct}
                   />
                 </div>
               </div>
@@ -258,7 +256,6 @@ export default async function AdminProductsPage() {
                       <DeleteProductButton
                         id={product.id}
                         name={product.name}
-                        action={deleteProduct}
                       />
                     </div>
                   </td>
