@@ -6,12 +6,21 @@ ALTER TABLE products
   ADD COLUMN IF NOT EXISTS low_stock_threshold INTEGER NOT NULL DEFAULT 1
     CHECK (low_stock_threshold >= 0);
 
--- Existing products have one item per listed size unless already marked sold out.
+-- Existing stock is initialized conservatively: one item per listed size,
+-- one total for "last one", and zero for sold-out products. Adjust if the
+-- real count differs.
 UPDATE products
 SET inventory = COALESCE(
   (
-    SELECT jsonb_object_agg(size_value.size, CASE WHEN products.status = 'sold-out' THEN 0 ELSE 1 END)
-    FROM unnest(products.sizes) AS size_value(size)
+    SELECT jsonb_object_agg(
+      size_value.size,
+      CASE
+        WHEN products.status = 'sold-out' THEN 0
+        WHEN products.status = 'last-one' AND size_value.position > 1 THEN 0
+        ELSE 1
+      END
+    )
+    FROM unnest(products.sizes) WITH ORDINALITY AS size_value(size, position)
   ),
   '{}'::jsonb
 )

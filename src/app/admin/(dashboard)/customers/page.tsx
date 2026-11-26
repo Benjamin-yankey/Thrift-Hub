@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { query } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
@@ -62,7 +63,12 @@ export default async function AdminCustomersPage() {
               {customers.map((customer) => (
                 <tr key={customer.id} className="border-b border-paper-line last:border-0">
                   <td className="px-4 py-3">
-                    <p className="font-medium text-ink">{customer.name}</p>
+                    <Link
+                      href={`/admin/customers/${customer.id}`}
+                      className="font-medium text-ink hover:text-orange-deep hover:underline"
+                    >
+                      {customer.name}
+                    </Link>
                     <a href={`tel:${customer.phone}`} className="text-xs text-ink/55 hover:text-orange-deep">
                       {customer.phone}
                     </a>

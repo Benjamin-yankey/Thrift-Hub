@@ -53,8 +53,15 @@ async function run() {
       UPDATE products
       SET inventory = COALESCE(
         (
-          SELECT jsonb_object_agg(size_value.size, CASE WHEN products.status = 'sold-out' THEN 0 ELSE 1 END)
-          FROM unnest(products.sizes) AS size_value(size)
+          SELECT jsonb_object_agg(
+            size_value.size,
+            CASE
+              WHEN products.status = 'sold-out' THEN 0
+              WHEN products.status = 'last-one' AND size_value.position > 1 THEN 0
+              ELSE 1
+            END
+          )
+          FROM unnest(products.sizes) WITH ORDINALITY AS size_value(size, position)
         ),
         '{}'::jsonb
       )
@@ -316,7 +323,7 @@ async function run() {
           status = EXCLUDED.status,
           featured = EXCLUDED.featured,
           sort_order = EXCLUDED.sort_order;
-      `, [p.slug, p.name, p.category, p.price, p.sizes, JSON.stringify(Object.fromEntries(p.sizes.map((size) => [size, p.status === 'sold-out' ? 0 : 1]))), p.description, p.images, p.image_alt, p.material, p.status, p.featured, p.sort_order]);
+      `, [p.slug, p.name, p.category, p.price, p.sizes, JSON.stringify(Object.fromEntries(p.sizes.map((size, index) => [size, p.status === 'sold-out' || (p.status === 'last-one' && index > 0) ? 0 : 1]))), p.description, p.images, p.image_alt, p.material, p.status, p.featured, p.sort_order]);
     }
     console.log('Seed products inserted successfully.');
 

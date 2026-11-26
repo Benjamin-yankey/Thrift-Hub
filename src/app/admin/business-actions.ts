@@ -29,6 +29,12 @@ function formError(error: unknown, fallback: string): BusinessActionState {
   };
 }
 
+function parseGhanaDateTime(value: string): Date {
+  const parts = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2}))?$/.exec(value);
+  if (!parts) return new Date(Number.NaN);
+  return new Date(`${parts[1]}:${parts[2] ?? "00"}Z`);
+}
+
 export async function createOrder(
   _previousState: BusinessActionState,
   formData: FormData
@@ -37,7 +43,7 @@ export async function createOrder(
   const customerName = String(formData.get("customer_name") ?? "").trim();
   const phone = String(formData.get("phone") ?? "")
     .trim()
-    .replace(/\s+/g, "");
+    .replace(/[^\d+]/g, "");
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const [productId, size] = String(formData.get("product_size") ?? "").split("::");
   const quantity = Number(formData.get("quantity"));
@@ -222,8 +228,8 @@ export async function createPromotion(
   const salePrice = Number(formData.get("sale_price"));
   const startInput = String(formData.get("starts_at") ?? "");
   const endInput = String(formData.get("ends_at") ?? "");
-  const startsAt = new Date(`${startInput}:00Z`);
-  const endsAt = new Date(`${endInput}:00Z`);
+  const startsAt = parseGhanaDateTime(startInput);
+  const endsAt = parseGhanaDateTime(endInput);
 
   if (!productId || !title) {
     return { status: "error", message: "Choose a product and enter a promotion name." };

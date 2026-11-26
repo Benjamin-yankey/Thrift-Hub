@@ -47,6 +47,23 @@ const STATUS_BADGE: Record<ProductStatus, string> = {
   "coming-soon": "bg-gold/20 text-ink",
 };
 
+function getStockCount(product: ProductRow) {
+  return Object.values(product.inventory ?? {}).reduce(
+    (total, quantity) => total + Number(quantity || 0),
+    0
+  );
+}
+
+function getStockStatus(product: ProductRow): ProductStatus {
+  if (product.status === "coming-soon") return product.status;
+  const stockCount = getStockCount(product);
+  if (stockCount === 0) return "sold-out";
+  if (product.status !== "new") return product.status;
+  if (stockCount === 1) return "last-one";
+  if (stockCount <= Number(product.low_stock_threshold ?? 1)) return "low-stock";
+  return "new";
+}
+
 export default async function AdminProductsPage() {
   const [products, summary, bestSellers, customerCount] = await Promise.all([
     getAllProducts(),
@@ -116,7 +133,7 @@ export default async function AdminProductsPage() {
           {[
             { label: "Paid revenue · 30 days", value: `GHS ${Number(sales.recent_revenue).toFixed(2)}` },
             { label: "Paid revenue · all time", value: `GHS ${Number(sales.lifetime_revenue).toFixed(2)}` },
-            { label: "Orders · pending", value: `${Number(sales.order_count)} · ${Number(sales.pending_count)} pending` },
+            { label: "Orders · paid / pending", value: `${Number(sales.paid_order_count)} paid · ${Number(sales.pending_count)} pending` },
             { label: "Customers", value: String(customerCount) },
           ].map((metric) => (
             <div key={metric.label} className="rounded-lg border border-paper-line bg-white p-4">
@@ -130,7 +147,7 @@ export default async function AdminProductsPage() {
           <div className="rounded-lg border border-paper-line bg-white p-4">
             <div className="flex items-center justify-between gap-3">
               <h2 className="font-display text-xl text-ink">Stock alerts</h2>
-              <Link href="/admin/products/new" className="text-xs text-orange-deep hover:underline">Manage stock</Link>
+              <Link href="/admin" className="text-xs text-orange-deep hover:underline">Manage products</Link>
             </div>
             {stockAlerts.length ? (
               <ul className="mt-3 flex flex-col divide-y divide-paper-line">
@@ -203,16 +220,16 @@ export default async function AdminProductsPage() {
                     {product.slug}
                   </p>
                   <p className="mt-0.5 text-xs text-ink/60">
-                    {product.category} · {product.currency} {product.price}
+                    {product.category} · {product.currency} {product.price} · Stock {getStockCount(product)}
                   </p>
                 </div>
               </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <span
-                  className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_BADGE[product.status]}`}
+                  className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_BADGE[getStockStatus(product)]}`}
                 >
-                  {STATUS_LABEL[product.status]}
+                  {STATUS_LABEL[getStockStatus(product)]}
                 </span>
                 <form
                   action={setFeatured.bind(
@@ -276,7 +293,7 @@ export default async function AdminProductsPage() {
 
         {/* Desktop/tablet: the full table. */}
         <div className="mt-6 hidden overflow-x-auto rounded-lg border border-paper-line bg-white sm:block">
-          <table className="w-full min-w-[860px] text-left text-sm">
+          <table className="w-full min-w-[920px] text-left text-sm">
             <thead>
               <tr className="border-b border-paper-line text-xs uppercase tracking-wide text-ink/50">
                 <th className="px-4 py-3 font-medium">Order</th>
@@ -284,6 +301,7 @@ export default async function AdminProductsPage() {
                 <th className="px-4 py-3 font-medium">Name</th>
                 <th className="px-4 py-3 font-medium">Category</th>
                 <th className="px-4 py-3 font-medium">Price</th>
+                <th className="px-4 py-3 font-medium">Stock</th>
                 <th className="px-4 py-3 font-medium">Status</th>
                 <th className="px-4 py-3 font-medium">Featured</th>
                 <th className="px-4 py-3 font-medium">Actions</th>
@@ -346,11 +364,14 @@ export default async function AdminProductsPage() {
                   <td className="px-4 py-3 text-ink/70">
                     {product.currency} {product.price}
                   </td>
+                  <td className="px-4 py-3 text-ink/70">
+                    {getStockCount(product)} total
+                  </td>
                   <td className="px-4 py-3">
                     <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_BADGE[product.status]}`}
+                      className={`rounded-full px-2.5 py-1 text-xs font-medium ${STATUS_BADGE[getStockStatus(product)]}`}
                     >
-                      {STATUS_LABEL[product.status]}
+                      {STATUS_LABEL[getStockStatus(product)]}
                     </span>
                   </td>
                   <td className="px-4 py-3">

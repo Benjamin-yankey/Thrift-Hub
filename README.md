@@ -1,5 +1,26 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Admin business tools
+
+The admin area includes order tracking, customer records, inventory by size,
+low-stock alerts, scheduled product promotions, sales summaries, and an
+activity history. Orders reserve inventory when created and release it when
+cancelled. Revenue reports count paid, ready, and completed orders.
+
+Before deploying these tools to an existing Aiven database, apply the schema
+migration once:
+
+```bash
+DATABASE_URL="postgresql://..." npm run db:migrate:business-tools
+```
+
+The migration is also available at
+`supabase/migrations/0007_admin_commerce_tools.sql` for running from a SQL
+console. New databases created with `scripts/init-aiven.mjs` include the same
+tables and columns. Existing inventory is initialized to one item per listed
+size (or one total item for products marked “last one”); review those counts in
+the product editor before recording orders.
+
 ## Getting Started
 
 First, run the development server:

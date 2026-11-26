@@ -64,15 +64,13 @@ function toProduct(row: ProductRow): Product {
       ? row.status
       : stockTotal === 0
         ? "sold-out"
-        : stockTotal === 1
-          ? "last-one"
-          : stockTotal <= Number(row.low_stock_threshold ?? 1)
-            ? "low-stock"
-            : row.status === "sold-out" ||
-                row.status === "last-one" ||
-                row.status === "low-stock"
-              ? "new"
-              : row.status;
+        : row.status !== "new"
+          ? row.status
+          : stockTotal === 1
+            ? "last-one"
+            : stockTotal <= Number(row.low_stock_threshold ?? 1)
+              ? "low-stock"
+              : "new";
 
   return {
     id: row.slug,
