@@ -34,8 +34,8 @@ export async function submitMessage(
       status: "success",
       message: "Thanks! We've got your message and will get back to you soon.",
     };
-  } catch (error: any) {
-    console.error("Failed to save contact message:", error?.message || error);
+  } catch (error: unknown) {
+    console.error("Failed to save contact message:", error);
     return {
       status: "error",
       message:

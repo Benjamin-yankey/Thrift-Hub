@@ -50,10 +50,10 @@ export async function DELETE(
     }
 
     return NextResponse.json({ ok: true });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Failed to delete product:", err);
     return NextResponse.json(
-      { error: err?.message || "Failed to delete product." },
+      { error: err instanceof Error ? err.message : "Failed to delete product." },
       { status: 500 }
     );
   }

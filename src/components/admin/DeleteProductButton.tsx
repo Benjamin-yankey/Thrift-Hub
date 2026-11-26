@@ -42,9 +42,11 @@ export default function DeleteProductButton({
       }
       setOpen(false);
       router.refresh();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Delete error:", err);
-      setError(err?.message || "Network error while deleting product.");
+      setError(
+        err instanceof Error ? err.message : "Network error while deleting product."
+      );
     } finally {
       setPending(false);
     }

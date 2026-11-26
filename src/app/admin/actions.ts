@@ -42,6 +42,17 @@ function slugify(input: string) {
     .replace(/(^-+|-+$)/g, "");
 }
 
+function getErrorCode(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null || !("code" in error)) {
+    return undefined;
+  }
+  return typeof error.code === "string" ? error.code : undefined;
+}
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback;
+}
+
 async function deleteStorageObjects(urls: string[]) {
   for (const url of urls) {
     const match = url.match(/\/api\/media\/([a-zA-Z0-9_-]+)/);
@@ -185,13 +196,13 @@ export async function createProduct(
         summary: `Created product “${data.name}”.`,
       });
     }
-  } catch (error: any) {
+  } catch (error: unknown) {
     return {
       status: "error",
       message:
-        error.code === "23505"
+        getErrorCode(error) === "23505"
           ? "That slug is already in use by another product."
-          : error.message || "Failed to create product.",
+          : getErrorMessage(error, "Failed to create product."),
     };
   }
 
@@ -261,13 +272,13 @@ export async function updateProduct(
         id,
       ]
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
     return {
       status: "error",
       message:
-        error.code === "23505"
+        getErrorCode(error) === "23505"
           ? "That slug is already in use by another product."
-          : error.message || "Failed to update product.",
+          : getErrorMessage(error, "Failed to update product."),
     };
   }
 
@@ -321,9 +332,9 @@ export async function deleteProduct(id: string) {
     if (existing?.slug) {
       revalidatePath(`/shop/${existing.slug}`);
     }
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error in deleteProduct:", error);
-    throw new Error(error?.message || "Failed to delete product from database.");
+    throw new Error(getErrorMessage(error, "Failed to delete product from database."));
   }
 }
 

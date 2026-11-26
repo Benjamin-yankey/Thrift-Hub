@@ -61,10 +61,10 @@ export async function POST(request: Request) {
 
     const publicUrl = `/api/media/${row.id}${extension}`;
     return NextResponse.json({ url: publicUrl, path: row.id });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Upload failed:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to upload file." },
+      { error: err instanceof Error ? err.message : "Failed to upload file." },
       { status: 500 }
     );
   }
@@ -100,10 +100,10 @@ export async function DELETE(request: Request) {
     const cleanId = mediaId.split(".")[0];
     await query("DELETE FROM media WHERE id = $1", [cleanId]);
     return NextResponse.json({ ok: true });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Media deletion error:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to delete media." },
+      { error: err instanceof Error ? err.message : "Failed to delete media." },
       { status: 500 }
     );
   }

@@ -51,6 +51,10 @@ function rotationFor(id: string): number {
   return Number((magnitude * sign).toFixed(2));
 }
 
+function logProductQueryError(label: string, error: unknown) {
+  console.error(label, error instanceof Error ? error.message : error);
+}
+
 function toProduct(row: ProductRow): Product {
   const regularPrice = Number(row.price);
   const salePrice = row.sale_price == null ? null : Number(row.sale_price);
@@ -96,8 +100,8 @@ export async function getFeaturedProducts(): Promise<Product[]> {
       `SELECT ${PRODUCT_COLUMNS} FROM products p WHERE p.featured = true ORDER BY p.sort_order ASC`
     );
     return rows.map(toProduct);
-  } catch (error: any) {
-    console.error("Failed to load featured products:", error?.message || error);
+  } catch (error: unknown) {
+    logProductQueryError("Failed to load featured products:", error);
     return [];
   }
 }
@@ -108,8 +112,8 @@ export async function getAllProducts(): Promise<Product[]> {
       `SELECT ${PRODUCT_COLUMNS} FROM products p ORDER BY p.sort_order ASC`
     );
     return rows.map(toProduct);
-  } catch (error: any) {
-    console.error("Failed to load products:", error?.message || error);
+  } catch (error: unknown) {
+    logProductQueryError("Failed to load products:", error);
     return [];
   }
 }
@@ -122,8 +126,8 @@ export async function getProductBySlug(slug: string): Promise<Product | null> {
     );
     if (!row) return null;
     return toProduct(row);
-  } catch (error: any) {
-    console.error("Failed to load product:", error?.message || error);
+  } catch (error: unknown) {
+    logProductQueryError("Failed to load product:", error);
     return null;
   }
 }

@@ -14,6 +14,7 @@ type PromotionRow = {
   starts_at: string;
   ends_at: string;
   active: boolean;
+  state: "Paused" | "Scheduled" | "Expired" | "Live";
 };
 
 function formatDate(value: string) {
@@ -29,13 +30,17 @@ export default async function AdminPromotionsPage() {
     query<ProductChoice>("SELECT id, name, price FROM products ORDER BY name ASC"),
     query<PromotionRow>(
       `SELECT p.id, p.title, p.sale_price, p.starts_at, p.ends_at, p.active,
-              product.name AS product_name
+              product.name AS product_name,
+              CASE
+                WHEN p.active = false THEN 'Paused'
+                WHEN p.starts_at > now() THEN 'Scheduled'
+                WHEN p.ends_at <= now() THEN 'Expired'
+                ELSE 'Live'
+              END AS state
        FROM promotions p JOIN products product ON product.id = p.product_id
        ORDER BY p.starts_at DESC LIMIT 100`
     ),
   ]);
-
-  const now = Date.now();
 
   return (
     <div>
@@ -66,15 +71,7 @@ export default async function AdminPromotionsPage() {
         ) : (
           <div className="mt-4 flex flex-col gap-3">
             {promotions.map((promotion) => {
-              const starts = new Date(promotion.starts_at).getTime();
-              const ends = new Date(promotion.ends_at).getTime();
-              const label = !promotion.active
-                ? "Paused"
-                : starts > now
-                  ? "Scheduled"
-                  : ends <= now
-                    ? "Expired"
-                    : "Live";
+              const label = promotion.state;
               return (
                 <article key={promotion.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-paper-line bg-white p-4">
                   <div>
