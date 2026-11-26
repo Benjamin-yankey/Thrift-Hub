@@ -6,7 +6,11 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import type { ProductRow } from "@/lib/products";
 import type { ProductStatus } from "@/lib/site";
-import { CATEGORIES, STATUS_LABEL } from "@/lib/site";
+import {
+  CATEGORIES,
+  isUploadedMediaUrl,
+  STATUS_LABEL,
+} from "@/lib/site";
 import type { ProductFormState } from "@/app/admin/actions";
 
 const INITIAL_STATE: ProductFormState = { status: "idle", message: "" };
@@ -374,6 +378,7 @@ export default function ProductForm({
                   <Image
                     src={url}
                     alt=""
+                    unoptimized={isUploadedMediaUrl(url)}
                     fill
                     sizes="112px"
                     className="object-cover"

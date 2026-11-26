@@ -5,6 +5,7 @@ import Image from "next/image";
 import {
   buildWhatsAppLink,
   hasOnlyPlaceholderPhoto,
+  isUploadedMediaUrl,
   STATUS_LABEL,
   type Product,
 } from "@/lib/site";
@@ -94,6 +95,7 @@ export default function ProductCard({
           <Image
             src={product.images[0]}
             alt={product.imageAlt}
+            unoptimized={isUploadedMediaUrl(product.images[0])}
             fill
             sizes={
               featured

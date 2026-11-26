@@ -1,7 +1,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { query } from "@/lib/db";
-import { STATUS_LABEL, type ProductStatus } from "@/lib/site";
+import {
+  isUploadedMediaUrl,
+  STATUS_LABEL,
+  type ProductStatus,
+} from "@/lib/site";
 import type { ProductRow } from "@/lib/products";
 import {
   moveProduct,
@@ -63,6 +67,7 @@ export default async function AdminProductsPage() {
                     <Image
                       src={product.images[0]}
                       alt=""
+                      unoptimized={isUploadedMediaUrl(product.images[0])}
                       fill
                       sizes="56px"
                       className="object-cover"
@@ -202,6 +207,7 @@ export default async function AdminProductsPage() {
                         <Image
                           src={product.images[0]}
                           alt=""
+                          unoptimized={isUploadedMediaUrl(product.images[0])}
                           fill
                           sizes="48px"
                           className="object-cover"

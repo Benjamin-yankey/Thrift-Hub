@@ -68,6 +68,11 @@ export interface Product {
  */
 export const PLACEHOLDER_IMAGE = "/products/placeholder.svg";
 
+/** Database-backed uploads must bypass Next's image optimizer on Cloudflare. */
+export function isUploadedMediaUrl(src: string): boolean {
+  return src.startsWith("/api/media/");
+}
+
 export function hasOnlyPlaceholderPhoto(
   product: Pick<Product, "images">
 ): boolean {

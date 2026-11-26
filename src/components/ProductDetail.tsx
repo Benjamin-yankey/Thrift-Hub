@@ -7,6 +7,7 @@ import Image from "next/image";
 import {
   buildWhatsAppLink,
   hasOnlyPlaceholderPhoto,
+  isUploadedMediaUrl,
   STATUS_LABEL,
   type Product,
 } from "@/lib/site";
@@ -162,6 +163,7 @@ export default function ProductDetail({ product }: { product: Product }) {
             <Image
               src={activeMedia.src}
               alt={product.imageAlt}
+              unoptimized={isUploadedMediaUrl(activeMedia.src)}
               fill
               sizes="(min-width: 1024px) 640px, 90vw"
               priority
@@ -214,6 +216,7 @@ export default function ProductDetail({ product }: { product: Product }) {
                   <Image
                     src={item.src}
                     alt=""
+                    unoptimized={isUploadedMediaUrl(item.src)}
                     fill
                     sizes="80px"
                     className="object-cover"
