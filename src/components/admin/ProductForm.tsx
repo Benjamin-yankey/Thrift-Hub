@@ -52,6 +52,11 @@ export default function ProductForm({
   const [name, setName] = useState(product?.name ?? "");
   const [slug, setSlug] = useState(product?.slug ?? "");
   const [slugTouched, setSlugTouched] = useState(Boolean(product));
+  const [sizesText, setSizesText] = useState(product?.sizes.join(", ") ?? "");
+  const [inventory, setInventory] = useState<Record<string, number>>(
+    product?.inventory ??
+      Object.fromEntries((product?.sizes ?? []).map((size) => [size, 1]))
+  );
   const [description, setDescription] = useState(product?.description ?? "");
   const [images, setImages] = useState<string[]>(product?.images ?? []);
   const [uploading, setUploading] = useState(false);
@@ -79,6 +84,21 @@ export default function ProductForm({
     product?.category && !CATEGORIES.some((c) => c.value === product.category)
       ? [...CATEGORIES, { value: product.category, label: product.category }]
       : CATEGORIES;
+  const sizes = Array.from(
+    new Set(sizesText.split(",").map((size) => size.trim()).filter(Boolean))
+  );
+
+  function handleSizesChange(value: string) {
+    setSizesText(value);
+    const nextSizes = Array.from(
+      new Set(value.split(",").map((size) => size.trim()).filter(Boolean))
+    );
+    setInventory((current) =>
+      Object.fromEntries(
+        nextSizes.map((size) => [size, Math.max(0, Number(current[size] ?? 1))])
+      )
+    );
+  }
 
   function handleNameChange(value: string) {
     setName(value);
@@ -239,10 +259,69 @@ export default function ProductForm({
             id="sizes"
             name="sizes"
             placeholder="S, M, L"
-            defaultValue={product?.sizes.join(", ") ?? ""}
+            value={sizesText}
+            onChange={(event) => handleSizesChange(event.target.value)}
             className="rounded-md border border-paper-line bg-white px-3 py-2 text-sm text-ink outline-none focus:border-orange-deep"
           />
+          <input
+            type="hidden"
+            name="inventory"
+            value={JSON.stringify(
+              Object.fromEntries(sizes.map((size) => [size, inventory[size] ?? 1]))
+            )}
+          />
+          <span className="text-xs text-ink/45">
+            Add the quantity available for each size below.
+          </span>
         </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor="low_stock_threshold"
+            className="text-sm font-medium text-ink"
+          >
+            Low stock alert at
+          </label>
+          <input
+            id="low_stock_threshold"
+            name="low_stock_threshold"
+            type="number"
+            min="0"
+            step="1"
+            defaultValue={product?.low_stock_threshold ?? 1}
+            className="rounded-md border border-paper-line bg-white px-3 py-2 text-sm text-ink outline-none focus:border-orange-deep"
+          />
+          <span className="text-xs text-ink/45">
+            A size is flagged when its remaining quantity reaches this number.
+          </span>
+        </div>
+
+        {sizes.length > 0 ? (
+          <div className="col-span-full rounded-md border border-paper-line bg-paper-dim/50 p-4">
+            <p className="text-sm font-medium text-ink">Stock by size</p>
+            <div className="mt-3 flex flex-wrap gap-3">
+              {sizes.map((size) => (
+                <label key={size} className="flex items-center gap-2 text-sm text-ink/75">
+                  <span>{size}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={inventory[size] ?? 1}
+                    onChange={(event) =>
+                      setInventory((current) => ({
+                        ...current,
+                        [size]: Math.max(0, Number(event.target.value) || 0),
+                      }))
+                    }
+                    aria-label={`${size} stock quantity`}
+                    className="w-20 rounded-md border border-paper-line bg-white px-2 py-1.5 text-sm text-ink outline-none focus:border-orange-deep"
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+        ) : null}
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor="material" className="text-sm font-medium text-ink">

@@ -254,9 +254,16 @@ export default function ProductDetail({ product }: { product: Product }) {
         <h1 className="mt-2 font-display text-4xl leading-[0.95] text-ink sm:text-5xl">
           {product.name}
         </h1>
-        <p className="mt-4 font-tag text-2xl font-bold text-orange-deep">
-          {product.currency} {product.price}
-        </p>
+        <div className="mt-4 flex flex-col">
+          <p className="font-tag text-2xl font-bold text-orange-deep">
+            {product.currency} {product.price}
+          </p>
+          {product.regularPrice > product.price ? (
+            <p className="font-tag text-sm text-ink/50">
+              <del>{product.currency} {product.regularPrice}</del> · Sale price
+            </p>
+          ) : null}
+        </div>
 
         <div className="stitch mt-6 text-ink/15" aria-hidden="true" />
 

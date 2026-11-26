@@ -125,8 +125,15 @@ export default function ShopProductCard({ product }: { product: Product }) {
           </h3>
 
           <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
-            <span className="font-tag text-lg font-bold text-orange-deep">
-              {product.currency} {product.price}
+            <span className="flex flex-col">
+              <span className="font-tag text-lg font-bold text-orange-deep">
+                {product.currency} {product.price}
+              </span>
+              {product.regularPrice > product.price ? (
+                <span className="font-tag text-xs text-ink/50">
+                  <del>{product.currency} {product.regularPrice}</del> · Sale
+                </span>
+              ) : null}
             </span>
             <span className="font-tag text-xs uppercase tracking-wide text-ink/65">
               Sizes {product.sizes.join(" / ")}

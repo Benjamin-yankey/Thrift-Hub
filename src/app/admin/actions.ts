@@ -8,6 +8,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { query, queryOne } from "@/lib/db";
 import { getAdminUser, signOutAdmin } from "@/lib/auth";
+import { logAdminActivity } from "@/lib/admin-activity";
 import type { ProductStatus } from "@/lib/site";
 
 const STATUSES: ProductStatus[] = [
@@ -28,6 +29,7 @@ async function requireAdmin() {
   if (!user) {
     redirect("/admin/login");
   }
+  return user;
 }
 
 function slugify(input: string) {
@@ -61,7 +63,26 @@ function parseProductForm(formData: FormData) {
   const sizes = String(formData.get("sizes") ?? "")
     .split(",")
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter((size, index, all) => Boolean(size) && all.indexOf(size) === index);
+  let parsedInventory: Record<string, unknown> = {};
+  try {
+    const value = JSON.parse(String(formData.get("inventory") ?? "{}"));
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      parsedInventory = value as Record<string, unknown>;
+    }
+  } catch {
+    throw new Error("Stock quantities are invalid.");
+  }
+  const inventory = Object.fromEntries(
+    sizes.map((size) => {
+      const quantity = Number(parsedInventory[size] ?? 1);
+      if (!Number.isInteger(quantity) || quantity < 0) {
+        throw new Error(`Stock for ${size} must be a whole number of 0 or more.`);
+      }
+      return [size, quantity];
+    })
+  );
+  const lowStockThreshold = Number(formData.get("low_stock_threshold") ?? 1);
   const description = String(formData.get("description") ?? "");
   const material = String(formData.get("material") ?? "").trim();
   const images = formData.getAll("images").map(String).filter(Boolean);
@@ -83,6 +104,9 @@ function parseProductForm(formData: FormData) {
   if (!Number.isFinite(price) || price < 0) {
     throw new Error("Price must be a non-negative number.");
   }
+  if (!Number.isInteger(lowStockThreshold) || lowStockThreshold < 0) {
+    throw new Error("Low stock threshold must be a whole number of 0 or more.");
+  }
 
   return {
     name,
@@ -91,6 +115,8 @@ function parseProductForm(formData: FormData) {
     price,
     currency,
     sizes,
+    inventory,
+    lowStockThreshold,
     description,
     material,
     images,
@@ -106,7 +132,7 @@ export async function createProduct(
   _prevState: ProductFormState,
   formData: FormData
 ): Promise<ProductFormState> {
-  await requireAdmin();
+  const admin = await requireAdmin();
 
   let data;
   try {
@@ -127,9 +153,10 @@ export async function createProduct(
   }
 
   try {
-    await query(
-      `INSERT INTO products (slug, name, category, price, currency, sizes, description, material, images, image_alt, video_url, status, featured, sort_order)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+    const created = await queryOne<{ id: string }>(
+      `INSERT INTO products (slug, name, category, price, currency, sizes, description, material, images, image_alt, video_url, status, featured, sort_order, inventory, low_stock_threshold)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16)
+       RETURNING id`,
       [
         data.slug,
         data.name,
@@ -145,8 +172,19 @@ export async function createProduct(
         data.status,
         data.featured,
         sortOrder,
+        JSON.stringify(data.inventory),
+        data.lowStockThreshold,
       ]
     );
+    if (created) {
+      await logAdminActivity({
+        actorEmail: admin.email,
+        action: "created",
+        entityType: "product",
+        entityId: created.id,
+        summary: `Created product “${data.name}”.`,
+      });
+    }
   } catch (error: any) {
     return {
       status: "error",

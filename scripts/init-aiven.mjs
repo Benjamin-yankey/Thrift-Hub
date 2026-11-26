@@ -29,6 +29,8 @@ async function run() {
         price NUMERIC NOT NULL,
         currency TEXT NOT NULL DEFAULT 'GHS',
         sizes TEXT[] NOT NULL DEFAULT '{}',
+        inventory JSONB NOT NULL DEFAULT '{}'::jsonb,
+        low_stock_threshold INTEGER NOT NULL DEFAULT 1 CHECK (low_stock_threshold >= 0),
         description TEXT NOT NULL DEFAULT '',
         images TEXT[] NOT NULL DEFAULT '{}',
         image_alt TEXT NOT NULL DEFAULT '',
@@ -42,6 +44,21 @@ async function run() {
       );
 
       CREATE INDEX IF NOT EXISTS products_sort_order_idx ON products (sort_order);
+
+      ALTER TABLE products
+        ADD COLUMN IF NOT EXISTS inventory JSONB NOT NULL DEFAULT '{}'::jsonb,
+        ADD COLUMN IF NOT EXISTS low_stock_threshold INTEGER NOT NULL DEFAULT 1
+          CHECK (low_stock_threshold >= 0);
+
+      UPDATE products
+      SET inventory = COALESCE(
+        (
+          SELECT jsonb_object_agg(size_value.size, CASE WHEN products.status = 'sold-out' THEN 0 ELSE 1 END)
+          FROM unnest(products.sizes) AS size_value(size)
+        ),
+        '{}'::jsonb
+      )
+      WHERE inventory = '{}'::jsonb;
 
       CREATE TABLE IF NOT EXISTS messages (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -64,6 +81,60 @@ async function run() {
 
       CREATE INDEX IF NOT EXISTS media_created_at_idx ON media (created_at DESC);
 
+      CREATE TABLE IF NOT EXISTS customers (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        name TEXT NOT NULL,
+        phone TEXT NOT NULL UNIQUE,
+        email TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+
+      CREATE TABLE IF NOT EXISTS orders (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        customer_id UUID NOT NULL REFERENCES customers(id) ON DELETE RESTRICT,
+        product_id UUID REFERENCES products(id) ON DELETE SET NULL,
+        product_name TEXT NOT NULL,
+        product_slug TEXT NOT NULL,
+        size TEXT NOT NULL,
+        quantity INTEGER NOT NULL CHECK (quantity > 0),
+        unit_price NUMERIC NOT NULL CHECK (unit_price >= 0),
+        total_amount NUMERIC NOT NULL CHECK (total_amount >= 0),
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','paid','ready','completed','cancelled')),
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+
+      CREATE TABLE IF NOT EXISTS promotions (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        product_id UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        sale_price NUMERIC NOT NULL CHECK (sale_price >= 0),
+        starts_at TIMESTAMPTZ NOT NULL,
+        ends_at TIMESTAMPTZ NOT NULL,
+        active BOOLEAN NOT NULL DEFAULT true,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        CHECK (ends_at > starts_at)
+      );
+
+      CREATE TABLE IF NOT EXISTS admin_activity (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        actor_email TEXT NOT NULL,
+        action TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL DEFAULT '',
+        summary TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      );
+
+      CREATE INDEX IF NOT EXISTS customers_created_at_idx ON customers (created_at DESC);
+      CREATE INDEX IF NOT EXISTS orders_created_at_idx ON orders (created_at DESC);
+      CREATE INDEX IF NOT EXISTS orders_status_created_at_idx ON orders (status, created_at DESC);
+      CREATE INDEX IF NOT EXISTS orders_customer_id_idx ON orders (customer_id);
+      CREATE INDEX IF NOT EXISTS promotions_product_schedule_idx ON promotions (product_id, active, starts_at, ends_at);
+      CREATE INDEX IF NOT EXISTS admin_activity_created_at_idx ON admin_activity (created_at DESC);
+
       CREATE TABLE IF NOT EXISTS admin_users (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         email TEXT UNIQUE NOT NULL,
@@ -83,6 +154,22 @@ async function run() {
       CREATE TRIGGER products_set_updated_at
       BEFORE UPDATE ON products
       FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+      CREATE OR REPLACE FUNCTION set_business_updated_at()
+      RETURNS TRIGGER LANGUAGE plpgsql AS $$
+      BEGIN
+        NEW.updated_at = now();
+        RETURN NEW;
+      END;
+      $$;
+
+      DROP TRIGGER IF EXISTS customers_set_updated_at ON customers;
+      CREATE TRIGGER customers_set_updated_at
+      BEFORE UPDATE ON customers FOR EACH ROW EXECUTE FUNCTION set_business_updated_at();
+
+      DROP TRIGGER IF EXISTS orders_set_updated_at ON orders;
+      CREATE TRIGGER orders_set_updated_at
+      BEFORE UPDATE ON orders FOR EACH ROW EXECUTE FUNCTION set_business_updated_at();
     `);
     console.log('Tables created successfully.');
 
@@ -217,8 +304,8 @@ async function run() {
 
     for (const p of seedProducts) {
       await client.query(`
-        INSERT INTO products (slug, name, category, price, sizes, description, images, image_alt, material, status, featured, sort_order)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        INSERT INTO products (slug, name, category, price, sizes, inventory, description, images, image_alt, material, status, featured, sort_order)
+        VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13)
         ON CONFLICT (slug) DO UPDATE SET
           name = EXCLUDED.name,
           category = EXCLUDED.category,
@@ -229,7 +316,7 @@ async function run() {
           status = EXCLUDED.status,
           featured = EXCLUDED.featured,
           sort_order = EXCLUDED.sort_order;
-      `, [p.slug, p.name, p.category, p.price, p.sizes, p.description, p.images, p.image_alt, p.material, p.status, p.featured, p.sort_order]);
+      `, [p.slug, p.name, p.category, p.price, p.sizes, JSON.stringify(Object.fromEntries(p.sizes.map((size) => [size, p.status === 'sold-out' ? 0 : 1]))), p.description, p.images, p.image_alt, p.material, p.status, p.featured, p.sort_order]);
     }
     console.log('Seed products inserted successfully.');
 

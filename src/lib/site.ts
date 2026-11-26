@@ -47,6 +47,7 @@ export interface Product {
   name: string;
   category: string;
   price: number;
+  regularPrice: number;
   currency: "GHS";
   description: string;
   sizes: string[];
