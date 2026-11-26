@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import ProductForm from "@/components/admin/ProductForm";
 import { updateProduct } from "@/app/admin/actions";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { queryOne } from "@/lib/db";
 import type { ProductRow } from "@/lib/products";
 
 export default async function EditProductPage({
@@ -11,14 +11,12 @@ export default async function EditProductPage({
 }) {
   const { id } = await params;
 
-  const supabase = createAdminClient();
-  const { data: product } = await supabase
-    .from("products")
-    .select(
-      "id, slug, name, category, price, currency, sizes, description, images, image_alt, material, status, featured, sort_order, created_at, updated_at"
-    )
-    .eq("id", id)
-    .single<ProductRow>();
+  const product = await queryOne<ProductRow>(
+    `SELECT id, slug, name, category, price, currency, sizes, description, images, image_alt, material, status, featured, sort_order, created_at, updated_at
+     FROM products
+     WHERE id = $1`,
+    [id]
+  );
 
   if (!product) {
     notFound();

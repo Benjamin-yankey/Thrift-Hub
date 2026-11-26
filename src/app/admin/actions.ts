@@ -1,20 +1,13 @@
 "use server";
 
 /**
- * All product mutations for the admin CMS. These run server-side with the
- * service-role client (RLS blocks anon/authenticated writes on `products`
- * entirely — see supabase/schema.sql), and each one re-checks the caller's
- * session itself rather than relying solely on proxy.ts.
+ * All product mutations for the admin CMS backed by Aiven PostgreSQL.
+ * Each action re-checks the caller's admin session before mutating.
  */
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
-import { getAdminUser } from "@/lib/supabase/auth";
-import {
-  PRODUCT_IMAGES_BUCKET,
-  storagePathFromPublicUrl,
-} from "@/lib/supabase/storage";
+import { query, queryOne } from "@/lib/db";
+import { getAdminUser, signOutAdmin } from "@/lib/auth";
 import type { ProductStatus } from "@/lib/site";
 
 const STATUSES: ProductStatus[] = [
@@ -47,14 +40,14 @@ function slugify(input: string) {
     .replace(/(^-+|-+$)/g, "");
 }
 
-type AdminClient = ReturnType<typeof createAdminClient>;
-
-async function deleteStorageObjects(supabase: AdminClient, urls: string[]) {
-  const paths = urls
-    .map(storagePathFromPublicUrl)
-    .filter((p): p is string => Boolean(p));
-  if (paths.length === 0) return;
-  await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove(paths);
+async function deleteStorageObjects(urls: string[]) {
+  for (const url of urls) {
+    const match = url.match(/\/api\/media\/([a-zA-Z0-9_-]+)/);
+    if (match) {
+      const cleanId = match[1].split(".")[0];
+      await query("DELETE FROM media WHERE id = $1", [cleanId]).catch(() => {});
+    }
+  }
 }
 
 function parseProductForm(formData: FormData) {
@@ -125,42 +118,42 @@ export async function createProduct(
     };
   }
 
-  const supabase = createAdminClient();
-
   let sortOrder = data.sortOrder;
   if (sortOrder === null) {
-    const { data: maxRow } = await supabase
-      .from("products")
-      .select("sort_order")
-      .order("sort_order", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    const maxRow = await queryOne<{ sort_order: number }>(
+      "SELECT sort_order FROM products ORDER BY sort_order DESC LIMIT 1"
+    );
     sortOrder = (maxRow?.sort_order ?? 0) + 1;
   }
 
-  const { error } = await supabase.from("products").insert({
-    slug: data.slug,
-    name: data.name,
-    category: data.category,
-    price: data.price,
-    currency: data.currency,
-    sizes: data.sizes,
-    description: data.description,
-    material: data.material,
-    images: data.images,
-    image_alt: data.imageAlt,
-    video_url: data.videoUrl,
-    status: data.status,
-    featured: data.featured,
-    sort_order: sortOrder,
-  });
-
-  if (error) {
+  try {
+    await query(
+      `INSERT INTO products (slug, name, category, price, currency, sizes, description, material, images, image_alt, video_url, status, featured, sort_order)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+      [
+        data.slug,
+        data.name,
+        data.category,
+        data.price,
+        data.currency,
+        data.sizes,
+        data.description,
+        data.material,
+        data.images,
+        data.imageAlt,
+        data.videoUrl,
+        data.status,
+        data.featured,
+        sortOrder,
+      ]
+    );
+  } catch (error: any) {
     return {
       status: "error",
-      message: error.code === "23505"
-        ? "That slug is already in use by another product."
-        : error.message,
+      message:
+        error.code === "23505"
+          ? "That slug is already in use by another product."
+          : error.message || "Failed to create product.",
     };
   }
 
@@ -187,13 +180,10 @@ export async function updateProduct(
     };
   }
 
-  const supabase = createAdminClient();
-
-  const { data: existing } = await supabase
-    .from("products")
-    .select("slug, images, video_url")
-    .eq("id", id)
-    .single();
+  const existing = await queryOne<{ slug: string; images: string[]; video_url: string }>(
+    "SELECT slug, images, video_url FROM products WHERE id = $1",
+    [id]
+  );
 
   const removedImages: string[] = (existing?.images ?? []).filter(
     (url: string) => !data.images.includes(url)
@@ -202,34 +192,66 @@ export async function updateProduct(
     existing?.video_url && existing.video_url !== data.videoUrl
       ? [existing.video_url]
       : [];
-  await deleteStorageObjects(supabase, [...removedImages, ...removedVideo]);
+  await deleteStorageObjects([...removedImages, ...removedVideo]);
 
-  const { error } = await supabase
-    .from("products")
-    .update({
-      slug: data.slug,
-      name: data.name,
-      category: data.category,
-      price: data.price,
-      currency: data.currency,
-      sizes: data.sizes,
-      description: data.description,
-      material: data.material,
-      images: data.images,
-      image_alt: data.imageAlt,
-      video_url: data.videoUrl,
-      status: data.status,
-      featured: data.featured,
-      ...(data.sortOrder !== null ? { sort_order: data.sortOrder } : {}),
-    })
-    .eq("id", id);
-
-  if (error) {
+  try {
+    if (data.sortOrder !== null) {
+      await query(
+        `UPDATE products SET
+           slug = $1, name = $2, category = $3, price = $4, currency = $5,
+           sizes = $6, description = $7, material = $8, images = $9, image_alt = $10,
+           video_url = $11, status = $12, featured = $13, sort_order = $14
+         WHERE id = $15`,
+        [
+          data.slug,
+          data.name,
+          data.category,
+          data.price,
+          data.currency,
+          data.sizes,
+          data.description,
+          data.material,
+          data.images,
+          data.imageAlt,
+          data.videoUrl,
+          data.status,
+          data.featured,
+          data.sortOrder,
+          id,
+        ]
+      );
+    } else {
+      await query(
+        `UPDATE products SET
+           slug = $1, name = $2, category = $3, price = $4, currency = $5,
+           sizes = $6, description = $7, material = $8, images = $9, image_alt = $10,
+           video_url = $11, status = $12, featured = $13
+         WHERE id = $14`,
+        [
+          data.slug,
+          data.name,
+          data.category,
+          data.price,
+          data.currency,
+          data.sizes,
+          data.description,
+          data.material,
+          data.images,
+          data.imageAlt,
+          data.videoUrl,
+          data.status,
+          data.featured,
+          id,
+        ]
+      );
+    }
+  } catch (error: any) {
     return {
       status: "error",
-      message: error.code === "23505"
-        ? "That slug is already in use by another product."
-        : error.message,
+      message:
+        error.code === "23505"
+          ? "That slug is already in use by another product."
+          : error.message || "Failed to update product.",
     };
   }
 
@@ -245,21 +267,18 @@ export async function updateProduct(
 
 export async function deleteProduct(id: string) {
   await requireAdmin();
-  const supabase = createAdminClient();
 
-  const { data: existing } = await supabase
-    .from("products")
-    .select("slug, images, video_url")
-    .eq("id", id)
-    .single();
+  const existing = await queryOne<{ slug: string; images: string[]; video_url: string }>(
+    "SELECT slug, images, video_url FROM products WHERE id = $1",
+    [id]
+  );
 
-  await deleteStorageObjects(supabase, [
+  await deleteStorageObjects([
     ...(existing?.images ?? []),
     ...(existing?.video_url ? [existing.video_url] : []),
   ]);
 
-  const { error } = await supabase.from("products").delete().eq("id", id);
-  if (error) throw new Error(error.message);
+  await query("DELETE FROM products WHERE id = $1", [id]);
 
   revalidatePath("/admin");
   revalidatePath("/");
@@ -271,14 +290,10 @@ export async function deleteProduct(id: string) {
 
 export async function moveProduct(id: string, direction: "up" | "down") {
   await requireAdmin();
-  const supabase = createAdminClient();
 
-  const { data: rows, error } = await supabase
-    .from("products")
-    .select("id, sort_order")
-    .order("sort_order", { ascending: true });
-
-  if (error || !rows) throw new Error(error?.message ?? "Failed to load products.");
+  const rows = await query<{ id: string; sort_order: number }>(
+    "SELECT id, sort_order FROM products ORDER BY sort_order ASC"
+  );
 
   const index = rows.findIndex((r) => r.id === id);
   const swapWith = direction === "up" ? index - 1 : index + 1;
@@ -288,8 +303,8 @@ export async function moveProduct(id: string, direction: "up" | "down") {
   const b = rows[swapWith];
 
   await Promise.all([
-    supabase.from("products").update({ sort_order: b.sort_order }).eq("id", a.id),
-    supabase.from("products").update({ sort_order: a.sort_order }).eq("id", b.id),
+    query("UPDATE products SET sort_order = $1 WHERE id = $2", [b.sort_order, a.id]),
+    query("UPDATE products SET sort_order = $1 WHERE id = $2", [a.sort_order, b.id]),
   ]);
 
   revalidatePath("/admin");
@@ -299,19 +314,13 @@ export async function moveProduct(id: string, direction: "up" | "down") {
 
 export async function setFeatured(id: string, featured: boolean) {
   await requireAdmin();
-  const supabase = createAdminClient();
-  const { error } = await supabase
-    .from("products")
-    .update({ featured })
-    .eq("id", id);
-  if (error) throw new Error(error.message);
+  await query("UPDATE products SET featured = $1 WHERE id = $2", [featured, id]);
   revalidatePath("/admin");
   revalidatePath("/");
   revalidatePath("/shop");
 }
 
 export async function logout() {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
+  await signOutAdmin();
   redirect("/admin/login");
 }

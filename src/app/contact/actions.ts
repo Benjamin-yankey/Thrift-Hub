@@ -1,15 +1,6 @@
 "use server";
 
-/**
- * Public contact form submission. Unlike the admin product actions, this
- * has no auth check — anyone can submit the contact form — but it still
- * writes through the service-role client rather than relying on the
- * `messages` table's anon insert RLS policy, matching the "all writes go
- * through the admin client" pattern used everywhere else (see
- * src/app/admin/actions.ts). Reads of `messages` are service-role only,
- * from /admin/messages.
- */
-import { createAdminClient } from "@/lib/supabase/admin";
+import { query } from "@/lib/db";
 
 export type ContactFormState = {
   status: "idle" | "success" | "error";
@@ -33,23 +24,22 @@ export async function submitMessage(
     return { status: "error", message: "That email address doesn't look right." };
   }
 
-  const supabase = createAdminClient();
-  const { error } = await supabase.from("messages").insert({
-    name,
-    email,
-    message,
-  });
+  try {
+    await query(
+      "INSERT INTO messages (name, email, message) VALUES ($1, $2, $3)",
+      [name, email, message]
+    );
 
-  if (error) {
-    console.error("Failed to save contact message:", error.message);
+    return {
+      status: "success",
+      message: "Thanks! We've got your message and will get back to you soon.",
+    };
+  } catch (error: any) {
+    console.error("Failed to save contact message:", error?.message || error);
     return {
       status: "error",
-      message: "Something went wrong on our end. Please try again, or message us on WhatsApp instead.",
+      message:
+        "Something went wrong on our end. Please try again, or message us on WhatsApp instead.",
     };
   }
-
-  return {
-    status: "success",
-    message: "Thanks! We've got your message and will get back to you soon.",
-  };
 }

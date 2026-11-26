@@ -1,4 +1,4 @@
-import { createAdminClient } from "@/lib/supabase/admin";
+import { query } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -11,14 +11,10 @@ interface MessageRow {
 }
 
 async function getMessages(): Promise<MessageRow[]> {
-  const supabase = createAdminClient();
-  const { data, error } = await supabase
-    .from("messages")
-    .select("id, name, email, message, created_at")
-    .order("created_at", { ascending: false });
-
-  if (error) throw new Error(error.message);
-  return data as MessageRow[];
+  const data = await query<MessageRow>(
+    "SELECT id, name, email, message, created_at FROM messages ORDER BY created_at DESC"
+  );
+  return data;
 }
 
 export default async function AdminMessagesPage() {

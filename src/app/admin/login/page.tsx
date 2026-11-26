@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
+import { loginAction } from "./actions";
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -16,16 +16,12 @@ export default function AdminLoginPage() {
     setError(null);
     setPending(true);
 
-    const supabase = createClient();
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
+    const res = await loginAction(email, password);
 
     setPending(false);
 
-    if (error) {
-      setError(error.message);
+    if (!res.success) {
+      setError(res.error || "Failed to sign in.");
       return;
     }
 

@@ -1,19 +1,6 @@
-/**
- * Product image/video upload/delete for the admin form. Uploads go straight
- * to the `product-images` Storage bucket using the service-role client —
- * the bucket has no anon/authenticated write policy, so this is the only
- * way writes can happen. (The bucket predates video uploads and keeps its
- * original name; it holds both media types now.) Every request re-checks
- * the session itself; this route is reachable independent of proxy.ts's
- * matcher.
- */
 import { NextResponse } from "next/server";
-import { getAdminUser } from "@/lib/supabase/auth";
-import { createAdminClient } from "@/lib/supabase/admin";
-import {
-  PRODUCT_IMAGES_BUCKET,
-  storagePathFromPublicUrl,
-} from "@/lib/supabase/storage";
+import { getAdminUser } from "@/lib/auth";
+import { query, queryOne } from "@/lib/db";
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // 8MB
 const MAX_VIDEO_BYTES = 60 * 1024 * 1024; // 60MB
@@ -55,22 +42,32 @@ export async function POST(request: Request) {
   const extension = file.name.includes(".")
     ? file.name.slice(file.name.lastIndexOf("."))
     : "";
-  const path = `${crypto.randomUUID()}${extension}`;
 
-  const supabase = createAdminClient();
-  const { error: uploadError } = await supabase.storage
-    .from(PRODUCT_IMAGES_BUCKET)
-    .upload(path, file, { contentType: file.type, upsert: false });
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
 
-  if (uploadError) {
-    return NextResponse.json({ error: uploadError.message }, { status: 500 });
+    const row = await queryOne<{ id: string }>(
+      "INSERT INTO media (filename, mime_type, data, size) VALUES ($1, $2, $3, $4) RETURNING id",
+      [file.name, file.type, buffer, file.size]
+    );
+
+    if (!row) {
+      return NextResponse.json(
+        { error: "Failed to save file to database." },
+        { status: 500 }
+      );
+    }
+
+    const publicUrl = `/api/media/${row.id}${extension}`;
+    return NextResponse.json({ url: publicUrl, path: row.id });
+  } catch (err: any) {
+    console.error("Upload failed:", err);
+    return NextResponse.json(
+      { error: err.message || "Failed to upload file." },
+      { status: 500 }
+    );
   }
-
-  const {
-    data: { publicUrl },
-  } = supabase.storage.from(PRODUCT_IMAGES_BUCKET).getPublicUrl(path);
-
-  return NextResponse.json({ url: publicUrl, path });
 }
 
 export async function DELETE(request: Request) {
@@ -83,19 +80,31 @@ export async function DELETE(request: Request) {
     .json()
     .catch(() => ({ url: undefined, path: undefined }));
 
-  const path = pathFromBody || (url ? storagePathFromPublicUrl(url) : null);
-  if (!path) {
-    return NextResponse.json({ error: "No path or url provided." }, { status: 400 });
+  let mediaId = pathFromBody;
+  if (!mediaId && url) {
+    // If url is /api/media/uuid.png
+    const match = url.match(/\/api\/media\/([a-zA-Z0-9_-]+)/);
+    if (match) {
+      mediaId = match[1];
+    }
   }
 
-  const supabase = createAdminClient();
-  const { error } = await supabase.storage
-    .from(PRODUCT_IMAGES_BUCKET)
-    .remove([path]);
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  if (!mediaId) {
+    return NextResponse.json(
+      { error: "No media id or url provided." },
+      { status: 400 }
+    );
   }
 
-  return NextResponse.json({ ok: true });
+  try {
+    const cleanId = mediaId.split(".")[0];
+    await query("DELETE FROM media WHERE id = $1", [cleanId]);
+    return NextResponse.json({ ok: true });
+  } catch (err: any) {
+    console.error("Media deletion error:", err);
+    return NextResponse.json(
+      { error: err.message || "Failed to delete media." },
+      { status: 500 }
+    );
+  }
 }

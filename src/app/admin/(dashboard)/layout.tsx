@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getAdminUser } from "@/lib/supabase/auth";
+import { getAdminUser } from "@/lib/auth";
 import { logout } from "@/app/admin/actions";
 import FormSubmitButton from "@/components/admin/FormSubmitButton";
 

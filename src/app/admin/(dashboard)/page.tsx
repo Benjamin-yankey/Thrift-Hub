@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { query } from "@/lib/db";
 import { STATUS_LABEL, type ProductStatus } from "@/lib/site";
 import type { ProductRow } from "@/lib/products";
 import {
@@ -14,16 +14,12 @@ import FormSubmitButton from "@/components/admin/FormSubmitButton";
 export const dynamic = "force-dynamic";
 
 async function getAllProducts(): Promise<ProductRow[]> {
-  const supabase = createAdminClient();
-  const { data, error } = await supabase
-    .from("products")
-    .select(
-      "id, slug, name, category, price, currency, sizes, description, images, image_alt, material, status, featured, sort_order, created_at, updated_at"
-    )
-    .order("sort_order", { ascending: true });
-
-  if (error) throw new Error(error.message);
-  return data as ProductRow[];
+  const data = await query<ProductRow>(
+    `SELECT id, slug, name, category, price, currency, sizes, description, images, image_alt, material, status, featured, sort_order, created_at, updated_at
+     FROM products
+     ORDER BY sort_order ASC`
+  );
+  return data;
 }
 
 const STATUS_BADGE: Record<ProductStatus, string> = {
