@@ -1,4 +1,9 @@
 import type { NextConfig } from "next";
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
+
+// Enable the Cloudflare runtime shims during local `next dev`
+// (no-op in production builds, so it's safe to call unconditionally)
+initOpenNextCloudflareForDev();
 
 // Product photos uploaded through /admin live in Supabase Storage's public
 // `product-images` bucket and are served from the project's own subdomain —

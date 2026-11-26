@@ -1,0 +1,29 @@
+{
+  // Thrift Hub — Cloudflare Workers deployment config
+  // Docs: https://developers.cloudflare.com/workers/wrangler/configuration/
+  "name": "thrift-hub",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2025-01-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // Assets produced by @opennextjs/cloudflare (static files, images, etc.)
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+
+  // Environment variables are set via `wrangler secret put` or the
+  // Cloudflare dashboard — do NOT put secret values in this file.
+  // The names here just declare the bindings the worker expects.
+  "vars": {
+    "NEXT_PUBLIC_SUPABASE_URL": "https://zbmbcvmlhihyanjwagkl.supabase.co",
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpibWJjdm1saGloeWFuandhZ2tsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc1Njg0NjcsImV4cCI6MjEwMzE0NDQ2N30.LD4_8molF_9FKBmBYYGU8N8RLiWpB9Pyuep7hyjFam0"
+  },
+
+  // Secrets (set with `wrangler secret put <NAME>`):
+  //   SUPABASE_SERVICE_ROLE_KEY
+
+  "observability": {
+    "enabled": true
+  }
+}
