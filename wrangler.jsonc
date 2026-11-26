@@ -22,7 +22,8 @@
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "fad26b475b344378aea2294b755516ae"
+      "id": "fad26b475b344378aea2294b755516ae",
+      "localConnectionString": "postgresql://postgres:postgres@127.0.0.1:5432/postgres"
     }
   ]
 }

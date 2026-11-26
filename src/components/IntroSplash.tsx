@@ -4,21 +4,25 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 const SEEN_KEY = "thrift-hub-intro-seen";
 
-// No external event ever changes whether the intro should play once the
-// page has mounted, so subscribe is a no-op — useSyncExternalStore still
-// gives us the right thing here: a browser-only read (matchMedia,
-// sessionStorage) that returns a fixed, mismatch-free value during SSR
-// instead of computing it in an effect and setState-ing the result in.
 function subscribe() {
   return () => {};
 }
 
 function getSnapshot() {
-  const reduceMotion = window.matchMedia(
-    "(prefers-reduced-motion: reduce)"
-  ).matches;
-  const alreadySeen = sessionStorage.getItem(SEEN_KEY) != null;
-  return !reduceMotion && !alreadySeen;
+  if (typeof window === "undefined") return false;
+  try {
+    const reduceMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    if (reduceMotion) return false;
+
+    const alreadySeen =
+      localStorage.getItem(SEEN_KEY) != null ||
+      sessionStorage.getItem(SEEN_KEY) != null;
+    return !alreadySeen;
+  } catch {
+    return false;
+  }
 }
 
 function getServerSnapshot() {
@@ -26,12 +30,9 @@ function getServerSnapshot() {
 }
 
 /**
- * Plays the brand's animated logo reveal once per browser session when
- * someone lands on the homepage — a "welcome" moment rather than a
- * background loop, since the clip is a 6-second logo sting, not lifestyle
- * footage. Skips entirely under prefers-reduced-motion or on repeat visits
- * within the same session (sessionStorage, not localStorage — it should
- * play again on a fresh visit later, not be gone forever after once).
+ * Plays the brand's animated logo reveal only ONCE for a visitor when they
+ * land on the homepage. Stores the seen state in localStorage so subsequent
+ * visits and page refreshes do NOT show the full-screen takeover again.
  */
 export default function IntroSplash() {
   const shouldPlay = useSyncExternalStore(
@@ -43,10 +44,19 @@ export default function IntroSplash() {
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
-    if (shouldPlay) sessionStorage.setItem(SEEN_KEY, "1");
+    if (shouldPlay) {
+      try {
+        localStorage.setItem(SEEN_KEY, "1");
+        sessionStorage.setItem(SEEN_KEY, "1");
+      } catch {}
+    }
   }, [shouldPlay]);
 
   function dismiss() {
+    try {
+      localStorage.setItem(SEEN_KEY, "1");
+      sessionStorage.setItem(SEEN_KEY, "1");
+    } catch {}
     setFading(true);
     window.setTimeout(() => setDismissed(true), 300);
   }
