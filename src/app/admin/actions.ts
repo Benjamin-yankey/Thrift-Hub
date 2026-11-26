@@ -268,23 +268,30 @@ export async function updateProduct(
 export async function deleteProduct(id: string) {
   await requireAdmin();
 
-  const existing = await queryOne<{ slug: string; images: string[]; video_url: string }>(
-    "SELECT slug, images, video_url FROM products WHERE id = $1",
-    [id]
-  );
+  try {
+    const existing = await queryOne<{ slug: string; images: string[]; video_url: string }>(
+      "SELECT slug, images, video_url FROM products WHERE id = $1",
+      [id]
+    );
 
-  await deleteStorageObjects([
-    ...(existing?.images ?? []),
-    ...(existing?.video_url ? [existing.video_url] : []),
-  ]);
+    if (existing) {
+      await deleteStorageObjects([
+        ...(existing.images ?? []),
+        ...(existing.video_url ? [existing.video_url] : []),
+      ]);
+    }
 
-  await query("DELETE FROM products WHERE id = $1", [id]);
+    await query("DELETE FROM products WHERE id = $1", [id]);
 
-  revalidatePath("/admin");
-  revalidatePath("/");
-  revalidatePath("/shop");
-  if (existing?.slug) {
-    revalidatePath(`/shop/${existing.slug}`);
+    revalidatePath("/admin");
+    revalidatePath("/");
+    revalidatePath("/shop");
+    if (existing?.slug) {
+      revalidatePath(`/shop/${existing.slug}`);
+    }
+  } catch (error: any) {
+    console.error("Error in deleteProduct:", error);
+    throw new Error(error?.message || "Failed to delete product from database.");
   }
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 
 export default function DeleteProductButton({
   id,
@@ -11,7 +12,9 @@ export default function DeleteProductButton({
   name: string;
   action: (id: string) => Promise<void>;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -24,8 +27,16 @@ export default function DeleteProductButton({
   }, [open]);
 
   function handleConfirm() {
+    setError(null);
     startTransition(async () => {
-      await action(id);
+      try {
+        await action(id);
+        setOpen(false);
+        router.refresh();
+      } catch (err: any) {
+        console.error("Delete error:", err);
+        setError(err?.message || "Failed to delete product.");
+      }
     });
   }
 
@@ -33,8 +44,11 @@ export default function DeleteProductButton({
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
-        className="text-sm text-red-600 hover:underline"
+        onClick={() => {
+          setError(null);
+          setOpen(true);
+        }}
+        className="text-sm font-medium text-red-600 hover:underline"
       >
         Delete
       </button>
@@ -63,6 +77,13 @@ export default function DeleteProductButton({
               <span className="font-medium text-ink">&ldquo;{name}&rdquo;</span>{" "}
               and its images. This can&apos;t be undone.
             </p>
+
+            {error ? (
+              <p className="mt-3 rounded bg-red-50 p-2 text-xs text-red-600">
+                {error}
+              </p>
+            ) : null}
+
             <div className="mt-6 flex justify-end gap-3">
               <button
                 type="button"
